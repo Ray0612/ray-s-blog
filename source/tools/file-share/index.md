@@ -31,6 +31,7 @@ comments: false
       <input type="email" id="email-addr" placeholder="请输入对方邮箱地址">
     </div>
     <button class="ts-btn" id="email-btn" onclick="sendEmail()">📤 发送到邮箱</button>
+    <div class="fs-hint">≤10MB 直接作为邮件附件发送，<b>不占本月流量</b>；超过 10MB 会转成提取码，对方下载时才计入流量。</div>
     <div class="result" id="email-result"></div>
   </div>
 
@@ -144,7 +145,7 @@ async function loadUsage() {
     var left = Math.max(0, lim - used);
     txt.innerHTML = '已用 <b>' + fmtGB(used) + ' GB</b> / ' + (lim / 1e9).toFixed(0) + ' GB，剩余 <b>'
       + (left / 1e9).toFixed(2) + ' GB</b><br>'
-      + '上传 ' + fmtGB(d.in_bytes || 0) + ' GB · 下载 ' + fmtGB(d.out_bytes || 0) + ' GB · 每月 1 日重置';
+      + '存入 ' + fmtGB(d.in_bytes || 0) + ' GB · 下载 ' + fmtGB(d.out_bytes || 0) + ' GB · 每月 1 日重置';
     if (used >= (d.enforce_at_bytes || lim)) {
       txt.innerHTML = '⚠️ 本月额度已用完，<b>' + (lim / 1e9).toFixed(0) + ' GB</b> 上限，下月 1 日恢复';
     }
@@ -355,6 +356,8 @@ function sz(b) {
 .fs-quota-text b { color:var(--font-color,#374151); font-weight:600; }
 .fs-role { font-size:12px; color:var(--card-meta,#9ca3af); margin:-8px 0 14px; }
 .fs-role b { color:var(--theme-color,#425aef); }
+.fs-hint { font-size:12px; color:var(--card-meta,#9ca3af); margin-top:8px; line-height:1.6; }
+.fs-hint b { color:var(--font-color,#374151); }
 [data-theme="dark"] .fs-quota { background:#1f2937; border-color:#374151; }
 [data-theme="dark"] .fs-quota-bar { background:#374151; }
 .fs-tab { flex:1; padding:10px; border:1px solid var(--border-color,#ddd); background:var(--card-bg,#f9f9f9); cursor:pointer; font-size:.9rem; color:var(--card-meta,#999); transition:all .2s; text-align:center; }
