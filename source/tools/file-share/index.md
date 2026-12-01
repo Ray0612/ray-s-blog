@@ -13,16 +13,12 @@ comments: false
     <button class="fs-tab" onclick="switchTab('code')">🔑 提取码</button>
   </div>
 
-  <div class="field" style="margin-top:14px">
-    <label>管理员密码（可选）</label>
-    <input type="password" id="fs-admin-pw" placeholder="留空 = 普通上传（≤50MB）；填写后免此限制" autocomplete="off">
-  </div>
-
   <div class="fs-quota">
     <div class="fs-quota-head"><span>📊 本月已用流量</span><span id="fs-usage-pct">—</span></div>
     <div class="fs-quota-bar"><div class="fs-quota-inner" id="fs-usage-bar"></div></div>
     <div class="fs-quota-text" id="fs-usage">加载中…</div>
   </div>
+  <div id="fs-role" class="fs-role" style="display:none"></div>
 
   <div id="panel-email" class="panel active">
     <div class="field">
@@ -80,6 +76,34 @@ comments: false
 
 <script>
 const API = 'https://files.ray2.asia:7443';
+
+// 管理员 = 登录账号是 ray@ray2.asia；密码输入框已全部移除，权限由服务端校验 token
+var IS_ADMIN = false;
+function authHeaders(extra) {
+  var h = extra || {};
+  var tk = localStorage.getItem('ray_auth_token') || window.__rayToken || '';
+  if (tk) h['Authorization'] = 'Bearer ' + tk;
+  return h;
+}
+function refreshRole() {
+  IS_ADMIN = !!window.__rayIsAdmin;
+  var el = document.getElementById('fs-role');
+  if (!el) return;
+  if (IS_ADMIN) {
+    el.style.display = 'block';
+    el.innerHTML = '👑 已登录管理员账号，上传上限 <b>100MB</b>（普通用户 50MB）';
+  } else if (window.__rayUser) {
+    el.style.display = 'block';
+    el.innerHTML = '普通用户：上传上限 50MB';
+  } else {
+    el.style.display = 'none';
+  }
+  var sizes = document.querySelectorAll('.fs-hint-size');
+  for (var i = 0; i < sizes.length; i++) sizes[i].textContent = IS_ADMIN ? '100MB' : '50MB';
+}
+document.addEventListener('ray:auth', refreshRole);
+setTimeout(refreshRole, 300);
+setTimeout(refreshRole, 1500);
 
 function attrEsc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -167,11 +191,10 @@ function fi(inp, id) {
     total += inp.files[i].size;
     names.push(inp.files[i].name);
   }
-  var pwEl = document.getElementById('fs-admin-pw');
-  var isAdmin = pwEl && pwEl.value.trim() !== '';
-  if (!isAdmin && total > 50 * 1024 * 1024) { el.innerHTML = '<span style="color:#e53935">文件总大小超过50MB限制（填管理员密码可解除）</span>'; inp.value = ''; return; }
+  var isAdmin = IS_ADMIN;
+  if (!isAdmin && total > 50 * 1024 * 1024) { el.innerHTML = '<span style="color:#e53935">文件总大小超过 50MB 限制（管理员账号可到 100MB）</span>'; inp.value = ''; return; }
   if (isAdmin && total > 100 * 1024 * 1024) { el.innerHTML = '<span style="color:#e53935">超过 100MB 平台硬上限</span>'; inp.value = ''; return; }
-  el.innerHTML = '<strong>' + inp.files.length + ' 个文件</strong>，共 ' + sz(total) + '<br>' + names.join('、') + (isAdmin ? '<br><span style="color:#425aef">管理员模式：不限 50MB</span>' : '');
+  el.innerHTML = '<strong>' + inp.files.length + ' 个文件</strong>，共 ' + sz(total) + '<br>' + names.join('、') + (isAdmin ? '<br><span style="color:#425aef">管理员：上限 100MB</span>' : '');
 }
 
 async function sendEmail() {
@@ -184,10 +207,8 @@ async function sendEmail() {
   var fd = new FormData();
   for (var fi = 0; fi < files.length; fi++) fd.append('file', files[fi]);
   fd.append('email', e);
-  var _pw1 = document.getElementById('fs-admin-pw');
-  if (_pw1 && _pw1.value.trim()) fd.append('password', _pw1.value.trim());
   try {
-    var r = await fetch(API + '/api/send-email', { method: 'POST', body: fd });
+    var r = await fetch(API + '/api/send-email', { method: 'POST', body: fd, headers: authHeaders() });
     var d = await r.json();
     if (d.success) sr('email', '✅ ' + d.message, 's');
     else sr('email', '❌ ' + (d.error || '发送失败'), 'e');
@@ -202,10 +223,8 @@ async function upFile() {
   var fd = new FormData();
   for (var fi = 0; fi < files.length; fi++) fd.append('file', files[fi]);
   fd.append('maxDownloads', _dc);
-  var _pw2 = document.getElementById('fs-admin-pw');
-  if (_pw2 && _pw2.value.trim()) fd.append('password', _pw2.value.trim());
   try {
-    var r = await fetch(API + '/api/upload', { method: 'POST', body: fd });
+    var r = await fetch(API + '/api/upload', { method: 'POST', body: fd, headers: authHeaders() });
     var d = await r.json();
     if (d.code) {
       var fileCount = d.files ? d.files.length : 1;
@@ -334,6 +353,8 @@ function sz(b) {
 .fs-quota-inner { height:10px; width:0; background:var(--theme-color,#425aef); border-radius:5px; transition:width .4s; }
 .fs-quota-text { font-size:12px; color:var(--card-meta,#9ca3af); margin-top:8px; line-height:1.7; }
 .fs-quota-text b { color:var(--font-color,#374151); font-weight:600; }
+.fs-role { font-size:12px; color:var(--card-meta,#9ca3af); margin:-8px 0 14px; }
+.fs-role b { color:var(--theme-color,#425aef); }
 [data-theme="dark"] .fs-quota { background:#1f2937; border-color:#374151; }
 [data-theme="dark"] .fs-quota-bar { background:#374151; }
 .fs-tab { flex:1; padding:10px; border:1px solid var(--border-color,#ddd); background:var(--card-bg,#f9f9f9); cursor:pointer; font-size:.9rem; color:var(--card-meta,#999); transition:all .2s; text-align:center; }

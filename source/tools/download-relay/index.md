@@ -56,16 +56,8 @@ comments: false
     <div class="dr-info" id="quotaText" style="font-size:13px">加载中...</div>
   </div>
 
-  <div class="dr-card" style="text-align:center">
-    <button class="dr-admin-btn" onclick="toggleAdmin()">⚙ 管理员</button>
-    <div class="dr-admin-panel" id="adminPanel">
-      <input class="dr-input" id="adminPwd" type="password" placeholder="管理员密码" style="margin-bottom:8px">
-      <label style="font-size:13px;display:flex;align-items:center;gap:6px;margin-bottom:8px;color:var(--text-color,#374151)">
-        <input type="checkbox" id="adminMode"> 管理员模式（任意链接 + 不限大小）
-      </label>
-      <button class="dr-btn" onclick="adminStatus()" style="font-size:12px;padding:6px 16px">查看配额</button>
-      <div class="dr-status" id="adminStatus"></div>
-    </div>
+  <div class="dr-card" id="roleCard" style="display:none;text-align:center;font-size:13px;color:var(--text-meta,#6b7280)">
+    <span id="roleText"></span>
   </div>
 
   <div class="dr-footer">
@@ -77,6 +69,31 @@ comments: false
 var API = 'https://files.ray2.asia:7443/relay';
 var POLL_INTERVAL = 2000;
 var pollTimer = null;
+
+// 管理员 = 登录账号 ray@ray2.asia，服务端校验 token；浏览器不再保存/提交任何密码
+function authHeaders(extra) {
+  var h = extra || {};
+  var tk = localStorage.getItem('ray_auth_token') || window.__rayToken || '';
+  if (tk) h['Authorization'] = 'Bearer ' + tk;
+  return h;
+}
+function refreshRole() {
+  var card = document.getElementById('roleCard');
+  var txt = document.getElementById('roleText');
+  if (!card) return;
+  if (window.__rayIsAdmin) {
+    card.style.display = 'block';
+    txt.innerHTML = '👑 管理员账号：可下载任意链接，单文件上限 400MB';
+  } else if (window.__rayUser) {
+    card.style.display = 'block';
+    txt.textContent = '普通用户：仅支持 GitHub 链接';
+  } else {
+    card.style.display = 'none';
+  }
+}
+document.addEventListener('ray:auth', refreshRole);
+setTimeout(refreshRole, 300);
+setTimeout(refreshRole, 1500);
 
 // 加载配额信息（阿里云中转 10GB/月 + GitHub 抓取池）
 (function loadQuota() {
@@ -116,14 +133,10 @@ function startDownload() {
   status.className = 'dr-status';
   bar.style.display = 'none';
 
-  var submitData = {url: url};
-  if (document.getElementById('adminMode').checked) {
-    submitData.password = document.getElementById('adminPwd').value;
-  }
   fetch(API + '/api/submit', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(submitData)
+    headers: authHeaders({'Content-Type': 'application/json'}),
+    body: JSON.stringify({url: url})
   }).then(function(r) { return r.json(); }).then(function(d) {
     if (d.error) {
       showStatus('err', '❌ ' + d.error);
@@ -185,31 +198,6 @@ function showStatus(type, msg) {
   var el = document.getElementById('drStatus');
   el.className = 'dr-status ' + type;
   el.innerHTML = msg;
-}
-
-function toggleAdmin() {
-  var p = document.getElementById('adminPanel');
-  p.style.display = p.style.display === 'block' ? 'none' : 'block';
-}
-
-function adminStatus() {
-  var pwd = document.getElementById('adminPwd').value;
-  fetch(API + '/api/admin', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({password: pwd, action: 'status'})
-  }).then(function(r) { return r.json(); }).then(function(d) {
-    var s = document.getElementById('adminStatus');
-    if (d.error) {
-      s.className = 'dr-status err'; s.style.display = 'block';
-      s.textContent = '❌ ' + d.error;
-    } else if (d.quota) {
-      var q = d.quota;
-      s.className = 'dr-status info'; s.style.display = 'block';
-      s.innerHTML = '共享池: ' + formatBytes(q.poolUsed) + ' / ' + formatBytes(q.poolTotal)
-        + '<br>管理员池: ' + formatBytes(q.adminUsed) + ' / ' + formatBytes(q.adminTotal);
-    }
-  });
 }
 
 function formatBytes(b) {

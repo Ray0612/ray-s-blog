@@ -149,6 +149,11 @@
     mountFab();
     window.__rayUser = user;
     window.__rayToken = token;
+    // 管理员 = 登录账号是 ray@ray2.asia（前端只用于显示，真正校验在服务端）
+    window.__rayIsAdmin = !!(user && String(user.email || '').toLowerCase() === 'ray@ray2.asia');
+    try {
+      document.dispatchEvent(new CustomEvent('ray:auth', { detail: { user: user, admin: window.__rayIsAdmin } }));
+    } catch (e) {}
     var fab = document.getElementById('rayFab');
     if (!fab) return;
     if (user) {

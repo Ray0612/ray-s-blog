@@ -81,7 +81,9 @@ var url = window.location.pathname;
           html += '<span style="font-weight:600">'+esc(c.nick)+'</span>';
           if (c.is_admin) html += '<span style="font-size:.72rem;padding:1px 6px;border-radius:3px;background:var(--theme-color,#425aef);color:#fff">作者</span>';
           html += '<span style="color:var(--text-meta,#999);font-size:.8rem">'+new Date(c.created_at).toLocaleString()+'</span>';
-          html += '<span style="position:relative;margin-left:auto;cursor:pointer;color:var(--text-meta,#999)" onclick="rcMenu(this)">⋯<div style="display:none;position:absolute;right:0;top:100%;background:var(--card-bg,#fff);border:1px solid #ddd;border-radius:6px;z-index:10;min-width:100px;padding:4px 0" class="rc-menu"><div style="padding:6px 16px;cursor:pointer;color:#e53935;font-size:.85rem" onclick="rcDel('+c.id+')">删除</div></div></span>';
+          if (saved['token_' + c.id]) {
+            html += '<span style="position:relative;margin-left:auto;cursor:pointer;color:var(--text-meta,#999)" onclick="rcMenu(this)">⋯<div style="display:none;position:absolute;right:0;top:100%;background:var(--card-bg,#fff);border:1px solid #ddd;border-radius:6px;z-index:10;min-width:100px;padding:4px 0" class="rc-menu"><div style="padding:6px 16px;cursor:pointer;color:#e53935;font-size:.85rem" onclick="rcDel('+c.id+')">删除</div></div></span>';
+          }
           html += '</div><div style="font-size:.9rem;line-height:1.6;white-space:pre-wrap;word-break:break-word">'+esc(c.content)+'</div></div></div>';
         });
         if (!list.length) html += '<div style="text-align:center;padding:30px 0;color:var(--text-meta,#999);font-size:.9rem">暂无评论</div>';
@@ -125,14 +127,9 @@ var url = window.location.pathname;
 
   window.rcDel = function(id){
     var token = saved['token_'+id];
-    if (token) {
-      fetch(API+'/api/comments/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,token:token})})
-        .then(function(r){return r.json()}).then(function(d){if(d.success) window.location.reload();});
-    } else {
-      var pwd = prompt('管理员密码：');
-      if (pwd) fetch(API+'/api/comments/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,admin:pwd})})
-        .then(function(r){return r.json()}).then(function(d){if(d.success) window.location.reload(); else alert('密码错误');});
-    }
+    if (!token) return;
+    fetch(API+'/api/comments/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,token:token})})
+      .then(function(r){return r.json()}).then(function(d){if(d.success) window.location.reload();});
   };
 
   window.rcSubmit = function(wrap){
