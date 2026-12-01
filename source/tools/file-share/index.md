@@ -83,7 +83,7 @@ async function loadUsage() {
   try {
     var r = await fetch(API + '/api/usage');
     var d = await r.json();
-    var gib = 1073741824;
+    var gib = 1e9;
     var used = (d.total_bytes || 0) / gib;
     var lim = (d.limit_bytes || 0) / gib;
     if (!lim) throw new Error('no limit');
