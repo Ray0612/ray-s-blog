@@ -18,6 +18,8 @@ comments: false
     <input type="password" id="fs-admin-pw" placeholder="留空 = 普通上传（≤50MB）；填写后免此限制" autocomplete="off">
   </div>
 
+  <div id="fs-usage" class="fs-usage">本月流量加载中…</div>
+
   <div id="panel-email" class="panel active">
     <div class="field">
       <label>选择文件</label>
@@ -73,7 +75,28 @@ comments: false
 </div>
 
 <script>
-const API = 'https://file.ray2.asia';
+const API = 'https://files.ray2.asia:7443';
+
+/* 本月流量额度（上传+下载合计 10GB/月） */
+async function loadUsage() {
+  var el = document.getElementById('fs-usage');
+  try {
+    var r = await fetch(API + '/api/usage');
+    var d = await r.json();
+    var gib = 1073741824;
+    var used = (d.total_bytes || 0) / gib;
+    var lim = (d.limit_bytes || 0) / gib;
+    if (!lim) throw new Error('no limit');
+    el.textContent = '本月流量：' + used.toFixed(2) + ' GB / ' + lim.toFixed(0) + ' GB（上传+下载）';
+    if (d.total_bytes >= d.enforce_at_bytes) {
+      el.textContent = '⚠️ 本月流量额度已用完，下月 1 日恢复';
+      el.style.color = '#e53935';
+    }
+  } catch (e) {
+    el.textContent = '本月流量：暂不可用';
+  }
+}
+loadUsage();
 let _dc = 3;
 
 function switchTab(t) {
@@ -271,6 +294,7 @@ function sz(b) {
 
 <style>
 #file-share-app .fs-tabs { display:flex; gap:0; margin-bottom:16px; }
+.fs-usage { font-size:.8rem; color:var(--card-meta,#999); margin:-6px 0 14px; }
 .fs-tab { flex:1; padding:10px; border:1px solid var(--border-color,#ddd); background:var(--card-bg,#f9f9f9); cursor:pointer; font-size:.9rem; color:var(--card-meta,#999); transition:all .2s; text-align:center; }
 .fs-tab:first-child { border-radius:6px 0 0 6px; }
 .fs-tab:last-child { border-radius:0 6px 6px 0; }

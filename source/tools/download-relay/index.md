@@ -68,7 +68,7 @@ comments: false
 </div>
 
 <script>
-var API = 'https://dl.ray2.asia';
+var API = 'https://files.ray2.asia:7443/relay';
 var POLL_INTERVAL = 2000;
 var pollTimer = null;
 
