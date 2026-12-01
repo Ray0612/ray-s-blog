@@ -38,7 +38,7 @@ comments: false
     <button class="dr-btn" id="drBtn" onclick="startDownload()">开始加速下载</button>
     <div class="dr-bar" id="drBar"><div class="dr-bar-inner" id="drBarInner"></div></div>
     <div class="dr-status" id="drStatus"></div>
-    <div class="dr-info">支持 GitHub 域名 · 单文件 ≤400MB · 全站月流量 5GB</div>
+    <div class="dr-info">支持 GitHub 域名 · 单文件 ≤400MB · 中转月流量 10GB</div>
   </div>
 
   <!-- 配额进度条 -->
@@ -63,7 +63,7 @@ comments: false
   </div>
 
   <div class="dr-footer">
-    Worker 直下 + R2 中转 · 共享 5GB/月 · 管理员额外 3GB
+    GitHub 抓取由 Cloudflare Worker 完成 · 下载走阿里云中转 · 每月 10GB
   </div>
 </div>
 
@@ -72,17 +72,25 @@ var API = 'https://files.ray2.asia:7443/relay';
 var POLL_INTERVAL = 2000;
 var pollTimer = null;
 
-// 加载配额信息
+// 加载配额信息（阿里云中转 10GB/月 + GitHub 抓取池）
 (function loadQuota() {
-  fetch(API + '/api/quota').then(function(r) { return r.json(); }).then(function(d) {
-    if (!d.quota) return;
-    var q = d.quota;
-    var pct = Math.min(100, (q.poolUsed / q.poolTotal * 100));
-    document.getElementById('quotaBarInner').style.width = pct + '%';
-    if (pct > 85) document.getElementById('quotaBarInner').style.background = '#ef4444';
-    else if (pct > 60) document.getElementById('quotaBarInner').style.background = '#f59e0b';
-    document.getElementById('quotaText').innerHTML = '共享池已用 ' + formatBytes(q.poolUsed) + ' / ' + formatBytes(q.poolTotal)
-      + '（' + pct.toFixed(1) + '%）<br>管理员已用 ' + formatBytes(q.adminUsed) + ' / ' + formatBytes(q.adminTotal);
+  var BASE = 'https://files.ray2.asia:7443';
+  fetch(BASE + '/api/usage').then(function(r) { return r.json(); }).then(function(u) {
+    var used = u.total_bytes || 0, lim = u.limit_bytes || 1;
+    var pct = Math.min(100, used / lim * 100);
+    var inner = document.getElementById('quotaBarInner');
+    inner.style.width = pct + '%';
+    inner.style.background = pct >= 85 ? '#ef4444' : (pct >= 60 ? '#f59e0b' : 'var(--theme-color,#425aef)');
+    var left = Math.max(0, lim - used);
+    document.getElementById('quotaText').innerHTML =
+      '已用 <b>' + (used / 1e9).toFixed(2) + ' GB</b> / ' + (lim / 1e9).toFixed(0) + ' GB，剩余 '
+      + (left / 1e9).toFixed(2) + ' GB（' + pct.toFixed(1) + '%）';
+    return fetch(API + '/api/quota').then(function(r) { return r.json(); }).then(function(d) {
+      if (!d.quota) return;
+      var q = d.quota;
+      document.getElementById('quotaText').innerHTML +=
+        '<br>GitHub 抓取池 ' + (q.poolUsed / 1e9).toFixed(2) + ' / ' + (q.poolTotal / 1e9).toFixed(1) + ' GB';
+    });
   }).catch(function() {
     document.getElementById('quotaText').textContent = '配额信息暂时不可用';
   });

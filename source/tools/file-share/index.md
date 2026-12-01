@@ -117,7 +117,7 @@ async function loadUsage() {
     bar.style.background = pct >= 85 ? '#ef4444' : (pct >= 60 ? '#f59e0b' : 'var(--theme-color,#425aef)');
     pctEl.textContent = pct.toFixed(1) + '%';
     pctEl.style.color = pct >= 85 ? '#ef4444' : (pct >= 60 ? '#f59e0b' : 'inherit');
-    var left = Math.max(0, (d.enforce_at_bytes || lim) - used);
+    var left = Math.max(0, lim - used);
     txt.innerHTML = '已用 <b>' + fmtGB(used) + ' GB</b> / ' + (lim / 1e9).toFixed(0) + ' GB，剩余 <b>'
       + (left / 1e9).toFixed(2) + ' GB</b><br>'
       + '上传 ' + fmtGB(d.in_bytes || 0) + ' GB · 下载 ' + fmtGB(d.out_bytes || 0) + ' GB · 每月 1 日重置';
