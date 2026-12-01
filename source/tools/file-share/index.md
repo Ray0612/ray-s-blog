@@ -18,7 +18,11 @@ comments: false
     <input type="password" id="fs-admin-pw" placeholder="留空 = 普通上传（≤50MB）；填写后免此限制" autocomplete="off">
   </div>
 
-  <div id="fs-usage" class="fs-usage">本月流量加载中…</div>
+  <div class="fs-quota">
+    <div class="fs-quota-head"><span>📊 本月已用流量</span><span id="fs-usage-pct">—</span></div>
+    <div class="fs-quota-bar"><div class="fs-quota-inner" id="fs-usage-bar"></div></div>
+    <div class="fs-quota-text" id="fs-usage">加载中…</div>
+  </div>
 
   <div id="panel-email" class="panel active">
     <div class="field">
@@ -77,23 +81,51 @@ comments: false
 <script>
 const API = 'https://files.ray2.asia:7443';
 
+function attrEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+// 解析 Content-Disposition，优先 RFC 5987 的 filename*=UTF-8''
+function filenameFromDispo(dispo) {
+  if (!dispo) return null;
+  var m = /filename\*\s*=\s*UTF-8''([^;\n]+)/i.exec(dispo);
+  if (m) {
+    var v = m[1].trim().replace(/^"|"$/g, '');
+    try { return decodeURIComponent(v); } catch (e) { return v; }
+  }
+  m = /filename\s*=\s*"([^"]*)"/i.exec(dispo) || /filename\s*=\s*([^;\n]+)/i.exec(dispo);
+  if (m) {
+    var v2 = m[1].trim().replace(/^"|"$/g, '');
+    try { return decodeURIComponent(v2); } catch (e) { return v2; }
+  }
+  return null;
+}
+
 /* 本月流量额度（上传+下载合计 10GB/月） */
+function fmtGB(b) { return (b / 1e9).toFixed(2); }
 async function loadUsage() {
-  var el = document.getElementById('fs-usage');
+  var bar = document.getElementById('fs-usage-bar');
+  var pctEl = document.getElementById('fs-usage-pct');
+  var txt = document.getElementById('fs-usage');
+  if (!bar || !txt) return;
   try {
-    var r = await fetch(API + '/api/usage');
-    var d = await r.json();
-    var gib = 1e9;
-    var used = (d.total_bytes || 0) / gib;
-    var lim = (d.limit_bytes || 0) / gib;
-    if (!lim) throw new Error('no limit');
-    el.textContent = '本月流量：' + used.toFixed(2) + ' GB / ' + lim.toFixed(0) + ' GB（上传+下载）';
-    if (d.total_bytes >= d.enforce_at_bytes) {
-      el.textContent = '⚠️ 本月流量额度已用完，下月 1 日恢复';
-      el.style.color = '#e53935';
+    var d = await (await fetch(API + '/api/usage')).json();
+    var used = d.total_bytes || 0;
+    var lim = d.limit_bytes || 1;
+    var pct = Math.min(100, used / lim * 100);
+    bar.style.width = pct.toFixed(2) + '%';
+    bar.style.background = pct >= 85 ? '#ef4444' : (pct >= 60 ? '#f59e0b' : 'var(--theme-color,#425aef)');
+    pctEl.textContent = pct.toFixed(1) + '%';
+    pctEl.style.color = pct >= 85 ? '#ef4444' : (pct >= 60 ? '#f59e0b' : 'inherit');
+    var left = Math.max(0, (d.enforce_at_bytes || lim) - used);
+    txt.innerHTML = '已用 <b>' + fmtGB(used) + ' GB</b> / ' + (lim / 1e9).toFixed(0) + ' GB，剩余 <b>'
+      + (left / 1e9).toFixed(2) + ' GB</b><br>'
+      + '上传 ' + fmtGB(d.in_bytes || 0) + ' GB · 下载 ' + fmtGB(d.out_bytes || 0) + ' GB · 每月 1 日重置';
+    if (used >= (d.enforce_at_bytes || lim)) {
+      txt.innerHTML = '⚠️ 本月额度已用完，<b>' + (lim / 1e9).toFixed(0) + ' GB</b> 上限，下月 1 日恢复';
     }
   } catch (e) {
-    el.textContent = '本月流量：暂不可用';
+    txt.textContent = '流量信息暂时不可用';
   }
 }
 loadUsage();
@@ -180,6 +212,7 @@ async function upFile() {
       var totalSize = 0;
       if (d.files) for (var fi = 0; fi < d.files.length; fi++) totalSize += d.files[fi].size;
       sr('up', '<div style="font-size:.9rem;margin-bottom:4px">提取码</div><div style="font-size:2.5rem;font-weight:bold;letter-spacing:8px;margin:4px 0">' + d.code + '</div><div style="font-size:.8rem;opacity:.7">' + fileCount + ' 个文件，共 ' + sz(totalSize) + '<br>可下载 ' + _dc + ' 次</div>', 's');
+      loadUsage();
     } else {
       sr('up', '❌ ' + (d.error || '上传失败'), 'e');
     }
@@ -198,7 +231,7 @@ async function check() {
       sr('info', '📊 剩余下载次数: ' + d.remaining, 's');
       var listHtml = '';
       for (var fi = 0; fi < d.files.length; fi++) {
-        listHtml += '<div class="file-item"><span class="file-item-name">📄 ' + d.files[fi].name + '</span><span class="file-item-size">' + sz(d.files[fi].size) + '</span><button class="file-dl-btn" data-code="' + code + '" data-idx="' + fi + '" data-remaining="' + d.remaining + '" data-total="' + d.files.length + '">下载</button></div>';
+        listHtml += '<div class="file-item"><span class="file-item-name">📄 ' + d.files[fi].name + '</span><span class="file-item-size">' + sz(d.files[fi].size) + '</span><button class="file-dl-btn" data-code="' + code + '" data-idx="' + fi + '" data-name="' + attrEsc(d.files[fi].name) + '" data-remaining="' + d.remaining + '" data-total="' + d.files.length + '">下载</button></div>';
       }
       document.getElementById('file-list').innerHTML = listHtml;
       document.getElementById('down-area').style.display = 'block';
@@ -212,7 +245,7 @@ async function check() {
           var idx = this.dataset.idx;
           var remaining = parseInt(this.dataset.remaining);
           var total = parseInt(this.dataset.total);
-          downFile(code, idx, remaining, total);
+          downFile(code, idx, remaining, total, this.dataset.name);
         };
       }
     } else {
@@ -223,19 +256,19 @@ async function check() {
   btn('info-btn', 0, '🔍 查询文件');
 }
 
-async function downFile(code, idx, remaining, total) {
+async function downFile(code, idx, remaining, total, knownName) {
   try {
     var r = await fetch(API + '/api/download?code=' + code + '&idx=' + idx);
     if (!r.ok) { var d = await r.json(); alert('❌ ' + (d.error || '下载失败')); return; }
     var blob = await r.blob();
     var dispo = r.headers.get('Content-Disposition') || '';
-    var m = dispo.match(/filename="?([^";\n]+)"?/);
-    var fn = m ? decodeURIComponent(m[1]) : 'download';
+    var fn = filenameFromDispo(dispo) || knownName || '下载文件';
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = fn;
     a.click();
     URL.revokeObjectURL(a.href);
+    loadUsage();
 
     // 所有文件都下载完毕后才扣减次数
     var doneBtns = document.querySelectorAll('.file-dl-btn[style*="opacity:0.4"]');
@@ -294,7 +327,15 @@ function sz(b) {
 
 <style>
 #file-share-app .fs-tabs { display:flex; gap:0; margin-bottom:16px; }
-.fs-usage { font-size:.8rem; color:var(--card-meta,#999); margin:-6px 0 14px; }
+.fs-quota { background:var(--card-bg,#fff); border:1px solid var(--border-color,#e5e7eb); border-radius:10px; padding:14px 16px; margin:0 0 16px; }
+.fs-quota-head { display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--font-color,#374151); margin-bottom:8px; }
+#fs-usage-pct { font-size:12px; color:var(--card-meta,#9ca3af); font-variant-numeric:tabular-nums; }
+.fs-quota-bar { height:10px; background:#e5e7eb; border-radius:5px; overflow:hidden; }
+.fs-quota-inner { height:10px; width:0; background:var(--theme-color,#425aef); border-radius:5px; transition:width .4s; }
+.fs-quota-text { font-size:12px; color:var(--card-meta,#9ca3af); margin-top:8px; line-height:1.7; }
+.fs-quota-text b { color:var(--font-color,#374151); font-weight:600; }
+[data-theme="dark"] .fs-quota { background:#1f2937; border-color:#374151; }
+[data-theme="dark"] .fs-quota-bar { background:#374151; }
 .fs-tab { flex:1; padding:10px; border:1px solid var(--border-color,#ddd); background:var(--card-bg,#f9f9f9); cursor:pointer; font-size:.9rem; color:var(--card-meta,#999); transition:all .2s; text-align:center; }
 .fs-tab:first-child { border-radius:6px 0 0 6px; }
 .fs-tab:last-child { border-radius:0 6px 6px 0; }
