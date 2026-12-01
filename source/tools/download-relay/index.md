@@ -27,6 +27,12 @@ comments: false
 .dr-admin-btn:hover{color:var(--theme-color,#425aef)}
 .dr-admin-panel{display:none;margin-top:12px}
 .dr-footer{text-align:center;font-size:12px;color:var(--text-meta,#9ca3af);padding:16px}
+[data-theme="dark"] .dr-card h2{color:#e5e7eb}
+[data-theme="dark"] .dr-label{color:#9ca3af}
+[data-theme="dark"] .dr-bar{background:#374151}
+[data-theme="dark"] .dr-status.ok{background:#064e3b;color:#a7f3d0}
+[data-theme="dark"] .dr-status.err{background:#450a0a;color:#fca5a5}
+[data-theme="dark"] .dr-status.info{background:#1e3a8a;color:#bfdbfe}
 </style>
 
 <div class="dr-wrap">
@@ -89,7 +95,7 @@ var pollTimer = null;
       if (!d.quota) return;
       var q = d.quota;
       document.getElementById('quotaText').innerHTML +=
-        '<br>GitHub 抓取池 ' + (q.poolUsed / 1e9).toFixed(2) + ' / ' + (q.poolTotal / 1e9).toFixed(1) + ' GB';
+        '<br>GitHub 抓取池 ' + (q.poolUsed / 1073741824).toFixed(2) + ' / ' + (q.poolTotal / 1073741824).toFixed(1) + ' GB';
     });
   }).catch(function() {
     document.getElementById('quotaText').textContent = '配额信息暂时不可用';
